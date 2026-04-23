@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Room Display</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #080810;
+    --surface: #0f0f1e;
+    --border: rgba(255,255,255,0.07);
+    --text-primary: rgba(255,255,255,0.92);
+    --text-secondary: rgba(255,255,255,0.4);
+    --text-dim: rgba(255,255,255,0.2);
+    --accent-h: 250;
+    --accent: hsl(var(--accent-h), 60%, 55%);
+    --accent-dim: hsla(var(--accent-h), 60%, 55%, 0.15);
+    --accent-border: hsla(var(--accent-h), 60%, 55%, 0.4);
+    --accent-glow: hsla(var(--accent-h), 60%, 55%, 0.08);
+  }
+
+  body.session-group     { --accent-h: 250; }
+  body.session-one-to-one { --accent-h: 185; }
+  body.session-post-16   { --accent-h: 32;  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; background: var(--bg); color: var(--text-primary); font-family: 'DM Sans', sans-serif; overflow: hidden; user-select: none; }
+
+  body::before {
+    content: ''; position: fixed; top: -40%; left: 50%; transform: translateX(-50%);
+    width: 80%; height: 60%;
+    background: radial-gradient(ellipse, var(--accent-glow) 0%, transparent 70%);
+    pointer-events: none; transition: background 1s ease;
+  }
+
+  .screen { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; max-width: 1920px; margin: 0 auto; }
+
+  /* TOP BAR */
+  .top-bar {
+    display: grid; grid-template-columns: 1fr auto 1fr;
+    align-items: center; padding: 28px 48px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface); position: relative; z-index: 1;
+  }
+  .session-badge {
+    display: inline-flex; align-items: center; gap: 10px;
+    background: var(--accent-dim); border: 1px solid var(--accent-border);
+    border-radius: 8px; padding: 8px 20px;
+    font-size: 15px; font-weight: 500; color: var(--accent);
+    letter-spacing: 0.06em; text-transform: uppercase;
+    transition: background 1s, border-color 1s, color 1s;
+  }
+  .pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 2.4s ease-in-out infinite; flex-shrink: 0; transition: background 1s; }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.35;transform:scale(0.8)} }
+
+  .clock-wrap { text-align: center; }
+  .clock { font-family: 'DM Mono', monospace; font-size: clamp(36px, 5vw, 64px); font-weight: 300; letter-spacing: 0.04em; color: var(--text-primary); line-height: 1; }
+  .clock .sep { color: var(--accent); transition: color 1s; animation: blink 1s step-end infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+  .clock .secs { font-size: 0.45em; color: var(--text-dim); vertical-align: middle; margin-left: 2px; }
+
+  .schedule { text-align: right; }
+  .schedule-label { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-dim); margin-bottom: 4px; }
+  .schedule-time { font-family: 'DM Mono', monospace; font-size: clamp(16px, 2vw, 22px); color: var(--text-secondary); letter-spacing: 0.05em; }
+
+  /* MIDDLE / TIMELINE */
+  .middle { display: flex; flex-direction: column; justify-content: center; padding: 40px 48px; gap: 16px; }
+  .timeline-meta { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--text-dim); font-family: 'DM Mono', monospace; letter-spacing: 0.04em; }
+  .timeline-meta .remaining { font-size: 15px; color: var(--text-secondary); }
+
+  .track-wrap { position: relative; }
+  .track { height: 12px; background: rgba(255,255,255,0.06); border-radius: 6px; overflow: hidden; position: relative; }
+  .track-fill { height: 100%; border-radius: 6px; background: var(--accent); transition: width 1s linear, background 1s; position: relative; }
+  .track-fill::after { content: ''; position: absolute; top: 0; right: 0; width: 60px; height: 100%; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.18), transparent); animation: shimmer 2.5s ease-in-out infinite; }
+  @keyframes shimmer { 0%,100%{opacity:0} 50%{opacity:1} }
+  .half-tick { position: absolute; top: 0; height: 12px; width: 1px; background: rgba(255,255,255,0.2); left: 50%; transform: translateX(-50%); pointer-events: none; z-index: 1; }
+  .thumb { position: absolute; top: 50%; transform: translate(-50%, -50%); width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 3px solid var(--accent); transition: left 1s linear, border-color 1s; z-index: 2; box-shadow: 0 0 12px var(--accent-border); }
+
+  .markers { position: relative; height: 28px; margin-top: 8px; }
+  .marker { position: absolute; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .marker-pip { width: 1px; height: 7px; }
+  .marker-half .marker-pip { background: rgba(255,255,255,0.3); }
+  .marker-bell .marker-pip { background: rgba(255,255,255,0.15); }
+  .marker-label { font-family: 'DM Mono', monospace; font-size: 11px; white-space: nowrap; }
+  .marker-half .marker-label { color: rgba(255,255,255,0.45); }
+  .marker-bell .marker-label { color: rgba(255,255,255,0.22); }
+
+  /* BOTTOM BAR */
+  .bottom-bar { display: grid; grid-template-columns: 1fr 1fr 1fr; border-top: 1px solid var(--border); background: var(--surface); }
+  .info-cell { padding: 22px 32px; border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+  .info-cell:last-child { border-right: none; }
+  .info-label { font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-dim); }
+  .info-value { font-size: clamp(13px, 1.4vw, 16px); font-weight: 500; color: var(--text-primary); line-height: 1.4; }
+
+  .now-playing-inner { display: flex; align-items: center; gap: 10px; }
+  .bars { display: flex; align-items: flex-end; gap: 3px; height: 18px; flex-shrink: 0; }
+  .bars span { width: 3px; border-radius: 2px; background: var(--accent); animation: bar-bounce 0.9s ease-in-out infinite alternate; transition: background 1s; }
+  .bars span:nth-child(1) { height: 7px; animation-delay: 0s; }
+  .bars span:nth-child(2) { height: 16px; animation-delay: 0.18s; }
+  .bars span:nth-child(3) { height: 10px; animation-delay: 0.36s; }
+  .bars span:nth-child(4) { height: 14px; animation-delay: 0.1s; }
+  @keyframes bar-bounce { to { height: 3px; } }
+
+  .note-value { font-size: clamp(12px, 1.3vw, 15px); font-weight: 400; color: var(--text-secondary); font-style: italic; line-height: 1.5; }
+
+  /* Unassigned overlay */
+  .unassigned-overlay {
+    position: fixed; inset: 0;
+    background: var(--bg);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+    z-index: 50;
+    transition: opacity 0.5s;
+  }
+  .unassigned-overlay.hidden { opacity: 0; pointer-events: none; }
+  .unassigned-label { font-family: 'DM Mono', monospace; font-size: 13px; color: var(--text-secondary); letter-spacing: 0.1em; text-transform: uppercase; }
+  .unassigned-id { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--text-dim); }
+  .connecting-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); animation: pulse 1.5s ease-in-out infinite; }
+
+  /* Session ended */
+  .session-ended .track-fill { background: rgba(255,255,255,0.15); }
+  .session-ended .pulse-dot { animation: none; opacity: 0.3; }
+  .session-ended .bars span { animation: none; height: 3px !important; }
+</style>
+</head>
+<body class="session-group">
+
+<!-- Shown until assigned to a room -->
+<div class="unassigned-overlay" id="overlay">
+  <div class="connecting-dot"></div>
+  <div class="unassigned-label">Waiting for room assignment</div>
+  <div class="unassigned-id" id="overlay-id">Connecting…</div>
+</div>
+
+<div class="screen">
+  <div class="top-bar">
+    <div><div class="session-badge"><div class="pulse-dot"></div><span id="session-type-label">Group session</span></div></div>
+    <div class="clock-wrap">
+      <div class="clock" id="clock">00<span class="sep">:</span>00<span class="secs">:00</span></div>
+    </div>
+    <div class="schedule">
+      <div class="schedule-label">Scheduled</div>
+      <div class="schedule-time" id="schedule-display">--:-- – --:--</div>
+    </div>
+  </div>
+
+  <div class="middle">
+    <div class="timeline-meta">
+      <span id="tl-start-label">--:--</span>
+      <span class="remaining" id="tl-remaining">-- remaining</span>
+      <span id="tl-end-label">--:--</span>
+    </div>
+    <div class="track-wrap">
+      <div class="track">
+        <div class="track-fill" id="track-fill" style="width:0%"></div>
+        <div class="half-tick"></div>
+      </div>
+      <div class="thumb" id="thumb" style="left:0%"></div>
+      <div class="markers">
+        <div class="marker marker-half" style="left:50%">
+          <div class="marker-pip"></div>
+          <span class="marker-label" id="half-label">--</span>
+        </div>
+        <div class="marker marker-bell" id="marker-10m">
+          <div class="marker-pip"></div>
+          <span class="marker-label">10m</span>
+        </div>
+        <div class="marker marker-bell" id="marker-5m">
+          <div class="marker-pip"></div>
+          <span class="marker-label">5m</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom-bar">
+    <div class="info-cell">
+      <div class="info-label">Now playing</div>
+      <div class="info-value">
+        <div class="now-playing-inner">
+          <div class="bars"><span></span><span></span><span></span><span></span></div>
+          <span id="now-playing-text">—</span>
+        </div>
+      </div>
+    </div>
+    <div class="info-cell">
+      <div class="info-label">Session notes</div>
+      <div class="note-value" id="session-notes">—</div>
+    </div>
+    <div class="info-cell">
+      <div class="info-label">Mentors</div>
+      <div class="info-value" id="mentors-text">—</div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const SESSION_TYPES = {
+    'group':       { label: 'Group session',    bodyClass: 'session-group' },
+    'one-to-one':  { label: '1:1 session',      bodyClass: 'session-one-to-one' },
+    'post-16':     { label: 'Post-16 session',  bodyClass: 'session-post-16' },
+  };
+
+  const WS_URL = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
+
+  let session = null;
+
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function formatMins(mins) {
+    if (mins <= 0) return '0m';
+    const h = Math.floor(mins / 60), m = mins % 60;
+    if (h > 0 && m > 0) return h + 'h ' + m + 'm';
+    return h > 0 ? h + 'h' : m + 'm';
+  }
+
+  function applySession(s) {
+    session = s;
+    if (!s) return;
+
+    const type = SESSION_TYPES[s.type] || SESSION_TYPES['group'];
+    document.body.className = type.bodyClass;
+    document.getElementById('session-type-label').textContent = type.label;
+    document.getElementById('schedule-display').textContent = pad(s.startH) + ':' + pad(s.startM) + ' – ' + pad(s.endH) + ':' + pad(s.endM);
+    document.getElementById('tl-start-label').textContent = pad(s.startH) + ':' + pad(s.startM);
+    document.getElementById('tl-end-label').textContent   = pad(s.endH)   + ':' + pad(s.endM);
+    document.getElementById('mentors-text').textContent    = s.mentors   || '—';
+    document.getElementById('now-playing-text').textContent = s.nowPlaying || '—';
+    document.getElementById('session-notes').textContent   = s.notes     || '—';
+
+    const totalMins = (s.endH * 60 + s.endM) - (s.startH * 60 + s.startM);
+    document.getElementById('half-label').textContent = formatMins(Math.round(totalMins / 2));
+
+    const pct10 = ((totalMins - 10) / totalMins) * 100;
+    const pct5  = ((totalMins - 5)  / totalMins) * 100;
+    document.getElementById('marker-10m').style.left = pct10.toFixed(2) + '%';
+    document.getElementById('marker-5m').style.left  = pct5.toFixed(2)  + '%';
+  }
+
+  function tick() {
+    const now = new Date();
+    const h = now.getHours(), m = now.getMinutes(), s = now.getSeconds();
+    document.getElementById('clock').innerHTML =
+      pad(h) + '<span class="sep">:</span>' + pad(m) + '<span class="secs">:' + pad(s) + '</span>';
+
+    if (!session) return;
+
+    const totalMins = (session.endH * 60 + session.endM) - (session.startH * 60 + session.startM);
+    const elapsed = (h * 60 + m) - (session.startH * 60 + session.startM);
+    const elapsedSecs = elapsed * 60 + s;
+    const totalSecs = totalMins * 60;
+    const pct = Math.min(100, Math.max(0, (elapsedSecs / totalSecs) * 100));
+
+    document.getElementById('track-fill').style.width = pct.toFixed(3) + '%';
+    document.getElementById('thumb').style.left = pct.toFixed(3) + '%';
+
+    const left = totalMins - elapsed;
+    const remText = left > 0 ? formatMins(left) + ' remaining' : left === 0 && s === 0 ? 'Session ending' : 'Session ended';
+    document.getElementById('tl-remaining').textContent = remText;
+    if (left < 0) document.querySelector('.screen').classList.add('session-ended');
+  }
+
+  /* WebSocket */
+  function connect() {
+    const ws = new WebSocket(WS_URL);
+
+    ws.onopen = () => ws.send(JSON.stringify({ type: 'display_hello' }));
+
+    ws.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+
+      if (msg.type === 'snapshot') {
+        document.getElementById('overlay-id').textContent = 'ID: ' + msg.clientId.split('-')[0] + '…';
+        if (msg.roomId && msg.session) {
+          applySession(msg.session);
+          document.getElementById('overlay').classList.add('hidden');
+        } else {
+          document.getElementById('overlay').classList.remove('hidden');
+        }
+      }
+
+      if (msg.type === 'session_update') {
+        applySession(msg.session);
+        document.getElementById('overlay').classList.add('hidden');
+      }
+    };
+
+    ws.onclose = () => setTimeout(connect, 2500);
+  }
+
+  connect();
+  tick();
+  setInterval(tick, 1000);
+</script>
+</body>
+</html>

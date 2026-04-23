@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Room Display — Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f4f3f0;
+    --surface: #ffffff;
+    --surface2: #f9f8f6;
+    --border: rgba(0,0,0,0.08);
+    --border-strong: rgba(0,0,0,0.15);
+    --text: #1a1a1a;
+    --text-secondary: #666;
+    --text-dim: #aaa;
+    --accent: #4f46e5;
+    --accent-light: #eeedfd;
+    --accent-border: #c7c4f8;
+    --teal: #0d9488;
+    --teal-light: #e0f7f4;
+    --amber: #d97706;
+    --amber-light: #fef3c7;
+    --danger: #dc2626;
+    --danger-light: #fee2e2;
+    --success: #16a34a;
+    --success-light: #dcfce7;
+    --radius: 10px;
+    --radius-sm: 6px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { font-size: 15px; }
+  body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+  /* ── Layout ── */
+  .app { display: grid; grid-template-rows: auto 1fr; min-height: 100vh; }
+
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 58px;
+    position: sticky; top: 0; z-index: 100;
+  }
+  .header-left { display: flex; align-items: center; gap: 14px; }
+  .logo {
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .header-divider { width: 1px; height: 20px; background: var(--border-strong); }
+  .header-sub { font-size: 13px; color: var(--text-secondary); }
+
+  .ws-status {
+    display: flex; align-items: center; gap: 7px;
+    font-size: 12px; color: var(--text-secondary);
+    font-family: 'DM Mono', monospace;
+  }
+  .ws-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--text-dim);
+    transition: background 0.3s;
+  }
+  .ws-dot.connected { background: var(--success); }
+  .ws-dot.connecting { background: var(--amber); animation: pulse 1.2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; padding: 28px 32px; align-items: start; }
+
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+
+  /* ── Cards ── */
+  .card {
+    background: var(--surface);
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+  .card-header {
+    padding: 16px 20px 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .card-title { font-size: 13px; font-weight: 500; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-secondary); }
+  .card-body { padding: 20px; }
+
+  /* ── Room tabs ── */
+  .room-tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+  }
+  .room-tab {
+    flex: 1; padding: 12px 16px;
+    font-size: 13px; font-weight: 500;
+    text-align: center; cursor: pointer;
+    border: none; background: none;
+    color: var(--text-secondary);
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    transition: color 0.15s, border-color 0.15s;
+    font-family: inherit;
+  }
+  .room-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .room-tab:hover:not(.active) { color: var(--text); }
+
+  .room-panel { display: none; }
+  .room-panel.active { display: block; }
+
+  /* ── Form elements ── */
+  .field { margin-bottom: 16px; }
+  .field:last-child { margin-bottom: 0; }
+  label { display: block; font-size: 12px; font-weight: 500; color: var(--text-secondary); margin-bottom: 6px; letter-spacing: 0.04em; text-transform: uppercase; }
+
+  input[type=text], input[type=time], select, textarea {
+    width: 100%;
+    padding: 9px 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    font-family: inherit;
+    font-size: 14px;
+    color: var(--text);
+    background: var(--surface2);
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  input:focus, select:focus, textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(79,70,229,0.1);
+  }
+  textarea { resize: vertical; min-height: 64px; line-height: 1.5; }
+
+  .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+  .session-type-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+  }
+  .type-btn {
+    padding: 9px 8px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong);
+    background: var(--surface2);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    color: var(--text-secondary);
+    transition: all 0.15s;
+    text-align: center;
+  }
+  .type-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .type-btn.active-group    { background: var(--accent-light); border-color: var(--accent-border); color: var(--accent); }
+  .type-btn.active-one-to-one { background: var(--teal-light); border-color: #99d6d1; color: var(--teal); }
+  .type-btn.active-post-16  { background: var(--amber-light); border-color: #fcd99a; color: var(--amber); }
+
+  .btn {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 9px 18px;
+    border-radius: var(--radius-sm);
+    border: none; cursor: pointer;
+    font-family: inherit; font-size: 13px; font-weight: 500;
+    transition: opacity 0.15s, transform 0.1s;
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { opacity: 0.88; }
+  .btn-ghost { background: transparent; border: 1px solid var(--border-strong); color: var(--text-secondary); }
+  .btn-ghost:hover { background: var(--surface2); color: var(--text); }
+  .btn-danger-ghost { background: transparent; border: 1px solid #fca5a5; color: var(--danger); }
+  .btn-danger-ghost:hover { background: var(--danger-light); }
+
+  .actions { display: flex; gap: 8px; padding-top: 4px; }
+
+  .saved-flash {
+    font-size: 12px; color: var(--success);
+    opacity: 0; transition: opacity 0.3s;
+    font-family: 'DM Mono', monospace;
+  }
+  .saved-flash.show { opacity: 1; }
+
+  /* ── Display list ── */
+  .display-list { display: flex; flex-direction: column; gap: 10px; }
+
+  .display-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 14px;
+    background: var(--surface2);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+  }
+
+  .display-indicator {
+    width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0;
+    background: var(--success);
+  }
+
+  .display-id {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--text-dim);
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .room-select {
+    width: auto; flex: 1;
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+
+  .assign-btn {
+    padding: 6px 14px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .no-displays {
+    text-align: center;
+    padding: 32px 20px;
+    color: var(--text-dim);
+    font-size: 13px;
+  }
+  .no-displays-icon {
+    font-size: 28px;
+    margin-bottom: 8px;
+    opacity: 0.4;
+  }
+
+  /* ── Room summary badges in display list ── */
+  .room-badge {
+    font-size: 11px; font-weight: 500;
+    padding: 3px 10px;
+    border-radius: 20px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .room-badge.unassigned { background: var(--bg); color: var(--text-dim); border: 1px solid var(--border-strong); }
+  .room-badge.assigned   { background: var(--accent-light); color: var(--accent); border: 1px solid var(--accent-border); }
+
+  /* ── Scrollable left column on large content ── */
+  .col { display: flex; flex-direction: column; gap: 20px; }
+
+  /* ── Toast ── */
+  .toast {
+    position: fixed; bottom: 24px; right: 24px;
+    background: var(--text); color: #fff;
+    padding: 10px 18px; border-radius: var(--radius-sm);
+    font-size: 13px;
+    opacity: 0; transform: translateY(8px);
+    transition: opacity 0.25s, transform 0.25s;
+    pointer-events: none;
+    z-index: 999;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header>
+    <div class="header-left">
+      <span class="logo">Room Display</span>
+      <div class="header-divider"></div>
+      <span class="header-sub">Admin</span>
+    </div>
+    <div class="ws-status">
+      <div class="ws-dot connecting" id="ws-dot"></div>
+      <span id="ws-label">Connecting…</span>
+    </div>
+  </header>
+
+  <main>
+    <!-- LEFT: Session editor -->
+    <div class="col">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Session Editor</span>
+        </div>
+
+        <div class="room-tabs" id="room-tabs"></div>
+
+        <div id="room-panels"></div>
+      </div>
+    </div>
+
+    <!-- RIGHT: Connected displays -->
+    <div class="col">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Connected Displays</span>
+          <span id="display-count" style="font-size:12px;color:var(--text-dim);font-family:'DM Mono',monospace;">0 online</span>
+        </div>
+        <div class="card-body">
+          <div class="display-list" id="display-list">
+            <div class="no-displays">
+              <div class="no-displays-icon">◻</div>
+              No displays connected yet
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  const WS_URL = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
+
+  let ws, rooms = {}, pendingAssignments = {};
+  let activeRoom = null;
+
+  /* ── WebSocket ── */
+  function connect() {
+    setStatus('connecting');
+    ws = new WebSocket(WS_URL);
+
+    ws.onopen = () => {
+      setStatus('connected');
+      ws.send(JSON.stringify({ type: 'admin_hello' }));
+    };
+
+    ws.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+      if (msg.type === 'admin_state') handleAdminState(msg);
+    };
+
+    ws.onclose = () => {
+      setStatus('disconnected');
+      setTimeout(connect, 2500);
+    };
+  }
+
+  function setStatus(s) {
+    const dot = document.getElementById('ws-dot');
+    const lbl = document.getElementById('ws-label');
+    dot.className = 'ws-dot ' + s;
+    lbl.textContent = s === 'connected' ? 'Connected' : s === 'connecting' ? 'Connecting…' : 'Reconnecting…';
+  }
+
+  /* ── Handle incoming state ── */
+  function handleAdminState(msg) {
+    rooms = {};
+    msg.rooms.forEach(r => rooms[r.id] = r);
+
+    if (!activeRoom && msg.rooms.length) activeRoom = msg.rooms[0].id;
+
+    renderRoomTabs(msg.rooms);
+    renderDisplayList(msg.displays, msg.rooms);
+  }
+
+  /* ── Room Tabs ── */
+  function renderRoomTabs(roomList) {
+    const tabsEl = document.getElementById('room-tabs');
+    const panelsEl = document.getElementById('room-panels');
+
+    tabsEl.innerHTML = '';
+    panelsEl.innerHTML = '';
+
+    roomList.forEach(room => {
+      const tab = document.createElement('button');
+      tab.className = 'room-tab' + (room.id === activeRoom ? ' active' : '');
+      tab.textContent = room.name;
+      tab.onclick = () => { activeRoom = room.id; renderRoomTabs(roomList); };
+      tabsEl.appendChild(tab);
+
+      const panel = document.createElement('div');
+      panel.className = 'room-panel' + (room.id === activeRoom ? ' active' : '');
+      panel.id = 'panel-' + room.id;
+      panel.innerHTML = buildPanelHTML(room);
+      panelsEl.appendChild(panel);
+
+      bindPanelEvents(room);
+    });
+  }
+
+  function buildPanelHTML(room) {
+    const s = room.session;
+    const types = [
+      { id: 'group', label: 'Group' },
+      { id: 'one-to-one', label: '1:1' },
+      { id: 'post-16', label: 'Post-16' },
+    ];
+
+    const typeBtns = types.map(t => {
+      const active = s.type === t.id ? ` active-${t.id}` : '';
+      return `<button class="type-btn${active}" data-type="${t.id}" data-room="${room.id}">${t.label}</button>`;
+    }).join('');
+
+    return `
+    <div class="card-body" style="display:flex;flex-direction:column;gap:14px;">
+      <div class="field">
+        <label>Session type</label>
+        <div class="session-type-grid">${typeBtns}</div>
+      </div>
+      <div class="field-row">
+        <div class="field" style="margin:0">
+          <label>Start time</label>
+          <input type="time" id="start-${room.id}" value="${pad(s.startH)}:${pad(s.startM)}">
+        </div>
+        <div class="field" style="margin:0">
+          <label>End time</label>
+          <input type="time" id="end-${room.id}" value="${pad(s.endH)}:${pad(s.endM)}">
+        </div>
+      </div>
+      <div class="field">
+        <label>Mentors</label>
+        <input type="text" id="mentors-${room.id}" value="${escHtml(s.mentors)}" placeholder="e.g. Harry Tyler &amp; Alex OD">
+      </div>
+      <div class="field">
+        <label>Now playing</label>
+        <input type="text" id="playing-${room.id}" value="${escHtml(s.nowPlaying)}" placeholder="Track or playlist name">
+      </div>
+      <div class="field">
+        <label>Session notes</label>
+        <textarea id="notes-${room.id}" placeholder="Any notes to display on screen…">${escHtml(s.notes)}</textarea>
+      </div>
+      <div class="actions">
+        <button class="btn btn-primary" id="save-${room.id}">Push to display</button>
+        <span class="saved-flash" id="flash-${room.id}">✓ Sent</span>
+      </div>
+    </div>`;
+  }
+
+  function bindPanelEvents(room) {
+    /* Type buttons */
+    document.querySelectorAll(`[data-room="${room.id}"].type-btn`).forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll(`[data-room="${room.id}"].type-btn`).forEach(b => {
+          b.className = 'type-btn';
+        });
+        btn.className = `type-btn active-${btn.dataset.type}`;
+        rooms[room.id].session.type = btn.dataset.type;
+      });
+    });
+
+    /* Save button */
+    document.getElementById(`save-${room.id}`).addEventListener('click', () => {
+      pushSession(room.id);
+    });
+  }
+
+  function pushSession(roomId) {
+    const s = rooms[roomId].session;
+    const startVal = document.getElementById(`start-${roomId}`).value;
+    const endVal   = document.getElementById(`end-${roomId}`).value;
+    const [startH, startM] = startVal.split(':').map(Number);
+    const [endH,   endM]   = endVal.split(':').map(Number);
+
+    const session = {
+      type: s.type,
+      startH, startM, endH, endM,
+      mentors:   document.getElementById(`mentors-${roomId}`).value,
+      nowPlaying: document.getElementById(`playing-${roomId}`).value,
+      notes:     document.getElementById(`notes-${roomId}`).value,
+    };
+
+    ws.send(JSON.stringify({ type: 'update_session', roomId, session }));
+
+    const flash = document.getElementById(`flash-${roomId}`);
+    flash.classList.add('show');
+    setTimeout(() => flash.classList.remove('show'), 2000);
+    showToast(`Session pushed to ${rooms[roomId].name}`);
+  }
+
+  /* ── Display list ── */
+  function renderDisplayList(displayList, roomList) {
+    const el = document.getElementById('display-list');
+    const count = document.getElementById('display-count');
+
+    count.textContent = displayList.length + ' online';
+
+    if (!displayList.length) {
+      el.innerHTML = `<div class="no-displays"><div class="no-displays-icon">◻</div>No displays connected yet</div>`;
+      return;
+    }
+
+    el.innerHTML = '';
+
+    displayList.forEach(display => {
+      const shortId = display.id.split('-')[0];
+      const assignedRoom = roomList.find(r => r.id === display.roomId);
+      const pendingRoomId = pendingAssignments[display.id] ?? display.roomId ?? '';
+
+      const row = document.createElement('div');
+      row.className = 'display-row';
+
+      const badgeClass = assignedRoom ? 'assigned' : 'unassigned';
+      const badgeText  = assignedRoom ? assignedRoom.name : 'Unassigned';
+
+      const options = roomList.map(r =>
+        `<option value="${r.id}" ${pendingRoomId === r.id ? 'selected' : ''}>${r.name}</option>`
+      ).join('');
+
+      row.innerHTML = `
+        <div class="display-indicator"></div>
+        <span class="display-id" title="${display.id}">${shortId}…</span>
+        <span class="room-badge ${badgeClass}">${badgeText}</span>
+        <select class="room-select" id="sel-${display.id}">
+          <option value="">— Unassign —</option>
+          ${options}
+        </select>
+        <button class="btn btn-primary assign-btn" data-display="${display.id}">Assign</button>
+      `;
+
+      row.querySelector('select').addEventListener('change', e => {
+        pendingAssignments[display.id] = e.target.value;
+      });
+
+      row.querySelector('.assign-btn').addEventListener('click', e => {
+        const displayId = e.target.dataset.display;
+        const roomId = document.getElementById(`sel-${displayId}`).value || null;
+        ws.send(JSON.stringify({ type: 'assign_room', displayId, roomId }));
+        const rName = roomId ? rooms[roomId]?.name : 'unassigned';
+        showToast(`Display assigned to ${rName}`);
+      });
+
+      el.appendChild(row);
+    });
+  }
+
+  /* ── Helpers ── */
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function escHtml(s) { return (s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => t.classList.remove('show'), 2500);
+  }
+
+  connect();
+</script>
+</body>
+</html>
